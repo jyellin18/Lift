@@ -70,6 +70,32 @@ nav a.on{background:var(--acc);color:#111214;font-weight:600}
 .ring span{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px}
 .ring .big{font-size:48px}
 .ring:disabled{cursor:default}
+button,.item,nav a,label.ghost{transition:transform .12s ease,background-color .2s ease,color .2s ease}
+button:active:not(:disabled),.item:active,nav a:active,label.ghost:active{transform:scale(.97)}
+.ring:active:not(:disabled){transform:scale(.95)}
+.pop{animation:pop .35s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+nav{view-transition-name:nav}
+#toast{view-transition-name:toast}
+html[data-vt=morph] .vtn{view-transition-name:var(--n)}
+::view-transition-group(*){animation-duration:.3s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(*),::view-transition-new(*){height:100%;object-fit:none;object-position:top}
+html[data-vt=push]::view-transition-old(root){animation:vt-out-l .3s cubic-bezier(.2,.8,.2,1) both}
+html[data-vt=push]::view-transition-new(root){animation:vt-in-r .3s cubic-bezier(.2,.8,.2,1) both}
+html[data-vt=pop]::view-transition-old(root){animation:vt-out-r .3s cubic-bezier(.2,.8,.2,1) both}
+html[data-vt=pop]::view-transition-new(root){animation:vt-in-l .3s cubic-bezier(.2,.8,.2,1) both}
+html[data-vt=fade]::view-transition-old(root){animation:vt-fade-out .18s ease both}
+html[data-vt=fade]::view-transition-new(root){animation:vt-up .26s cubic-bezier(.2,.8,.2,1) both}
+#app.a-push{animation:vt-in-r .3s cubic-bezier(.2,.8,.2,1)}
+#app.a-pop{animation:vt-in-l .3s cubic-bezier(.2,.8,.2,1)}
+#app.a-fade{animation:vt-up .26s cubic-bezier(.2,.8,.2,1)}
+.grow{animation:vt-up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes vt-in-r{from{transform:translateX(48px);opacity:0}}
+@keyframes vt-in-l{from{transform:translateX(-48px);opacity:0}}
+@keyframes vt-out-l{to{transform:translateX(-48px);opacity:0}}
+@keyframes vt-out-r{to{transform:translateX(48px);opacity:0}}
+@keyframes vt-fade-out{to{opacity:0}}
+@keyframes vt-up{from{transform:translateY(10px);opacity:0}}
 </style>
 <main id="app"><p class="sub" style="padding-top:40vh;text-align:center">Loading your log…</p></main>
 <nav id="nav"></nav>
@@ -217,6 +243,21 @@ function goalStats() {
   return { list: out, pct, expected, inW, totalW, blockStart, blockEnd };
 }
 
+/* ---------- motion ---------- */
+const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function go(kind, fn) {
+  if (reduceMotion()) { fn(); return; }
+  const root = document.documentElement;
+  if (document.startViewTransition) {
+    root.dataset.vt = kind;
+    try { const t = document.startViewTransition(fn); t.finished.finally(() => { if (root.dataset.vt === kind) delete root.dataset.vt; }); }
+    catch { delete root.dataset.vt; fn(); }
+    return;
+  }
+  fn();
+  if (kind === 'morph') { document.querySelectorAll('.card.on > div, .grow-me').forEach((el) => { el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow'); }); return; }
+  const app = $('app'); app.classList.remove('a-push', 'a-pop', 'a-fade'); void app.offsetWidth; app.classList.add('a-' + kind);
+}
 /* ---------- render ---------- */
 const TABS = [['train', 'Train'], ['weight', 'Weight'], ['progress', 'Progress'], ['history', 'History'], ['plan', 'Plan']];
 function render() {
@@ -270,7 +311,7 @@ function vSession(sid) {
         sets.map((x, i) => {
           const badge = x.done ? 'background:var(--ink);color:#111214' : i === cur ? 'background:var(--acc);color:#111214' : 'background:#2b2d31;color:var(--mute)';
           const bad = S.ui.endWarn && i === cur;
-          return '<div style="display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center"><span style="width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;' + badge + '">' + (i + 1) + '</span>' +
+          return '<div style="display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center"><span class="' + (S.ui.justDone === ex.id + ':' + i ? 'pop' : '') + '" style="width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;' + badge + '">' + (i + 1) + '</span>' +
             '<input class="inp' + (bad && !x.w && P.rows[i].w === '?' ? ' bad' : '') + '" inputmode="decimal" aria-label="Set ' + (i + 1) + ' weight" data-in="w" data-ex="' + esc(ex.id) + '" data-i="' + i + '" value="' + esc(x.w) + '" placeholder="' + esc(P.rows[i].w) + '">' +
             '<input class="inp' + (bad && !x.r && !/^\d+$/.test(P.rows[i].r) ? ' bad' : '') + '" inputmode="numeric" aria-label="Set ' + (i + 1) + ' reps" data-in="r" data-ex="' + esc(ex.id) + '" data-i="' + i + '" value="' + esc(x.r) + '" placeholder="' + esc(P.rows[i].r) + '"></div>';
         }).join('') +
@@ -278,7 +319,7 @@ function vSession(sid) {
         '<div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px"><button class="ring" id="ring" data-act="ring" data-ex="' + esc(ex.id) + '"><svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="80" fill="none" stroke="#2b2d31" stroke-width="8"/><circle id="arc" cx="88" cy="88" r="80" fill="none" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" stroke-dasharray="502.7" stroke-dashoffset="0" transform="rotate(-90 88 88)"/></svg><span><span class="num big" id="ringBig"></span><span style="font-size:13px;opacity:.85" id="ringSmall"></span></span></button>' +
         '<button class="ghost" id="skip" data-act="skip" style="border:0;color:var(--mute)" hidden>Skip rest</button></div></div>';
     }
-    return '<div class="card" style="padding:0;' + (open ? 'border-color:var(--acc)' : '') + '"><button data-act="toggleLift" data-id="' + esc(ex.id) + '" style="width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0 16px;height:60px;text-align:left"><span style="flex:1;font-size:16px;font-weight:600">' + esc(ex.name) + '</span><span style="font-size:13px;color:' + (nd === sets.length ? 'var(--acc)' : 'var(--mute)') + '">' + esc(meta) + '</span></button>' + body + '</div>';
+    return '<div class="card vtn" style="--n:l-' + esc(ex.id) + ';padding:0;' + (open ? 'border-color:var(--acc)' : '') + '"><button data-act="toggleLift" data-id="' + esc(ex.id) + '" style="width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0 16px;height:60px;text-align:left"><span style="flex:1;font-size:16px;font-weight:600">' + esc(ex.name) + '</span><span style="font-size:13px;color:' + (nd === sets.length ? 'var(--acc)' : 'var(--mute)') + '">' + esc(meta) + '</span></button>' + body + '</div>';
   }).join('');
   return '<div class="row"><button class="ghost" data-act="home" aria-label="Back to sessions" style="width:44px;padding:0;border-radius:22px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>' +
     '<h1 class="h1" style="flex:1">' + esc(s.name) + '</h1><span class="sub">' + doneSets + ' of ' + total + ' sets</span></div>' +
@@ -316,7 +357,7 @@ function alarm() {
 function ringPress(ring) {
   const sid = S.ui.inSession; const s = sessionById(sid); const ex = s.ex.find((e) => e.id === ring.dataset.ex); const mode = ring.dataset.mode;
   unlockAudio();
-  if (mode === 'next') { S.ui.openLift = ring.dataset.target; S.ui.endWarn = false; render(); return; }
+  if (mode === 'next') { go('morph', () => { S.ui.openLift = ring.dataset.target; S.ui.endWarn = false; S.ui.justDone = null; render(); }); return; }
   if (mode === 'finish') { finish(); return; }
   const a = ensureActive(sid);
   if (mode === 'start') { a.phase = 'set'; a.t0 = Date.now(); S.ui.endWarn = false; Store.saveActive(true); tick(); keepAwake(); return; }
@@ -325,7 +366,7 @@ function ringPress(ring) {
     const set = sets[cur];
     const w = set.w || (P.w !== '?' ? P.w : ''); const r = set.r || (/^\d+$/.test(P.r) ? P.r : '');
     if (!w || !r) { S.ui.endWarn = true; render(); return; }
-    set.w = w; set.r = r; set.done = true; S.ui.endWarn = false;
+    set.w = w; set.r = r; set.done = true; S.ui.endWarn = false; S.ui.justDone = ex.id + ':' + cur;
     const left = sets.some((x) => !x.done) || s.ex.some((e) => a.lifts[e.id] && a.lifts[e.id].sets.some((x) => !x.done));
     if (left) { a.phase = 'rest'; a.restLen = ex.rest; a.restEnd = Date.now() + ex.rest * 1000; a.rang = false; } else a.phase = 'idle';
     Store.saveActive(true); render();
@@ -336,9 +377,9 @@ function finish() {
   const lifts = s.ex.map((ex) => ({ exId: ex.id, name: ex.name, effort: ex.effort, sets: (a.lifts[ex.id] ? a.lifts[ex.id].sets : []).filter((x) => x.done).map((x) => ({ w: isBW(ex) && !num(x.w) ? 'BW' : num(x.w), r: parseInt(x.r, 10) || 0 })) })).filter((l) => l.sets.length);
   if (!lifts.length) { toast('No sets logged yet'); return; }
   const log = { id: uid(), sid: s.id, name: s.name, date: keyOf(today()), startedAt: a.startedAt, endedAt: Date.now(), lifts };
-  S.logs.unshift(log); S.active = null; S.ui.inSession = null; S.ui.openLift = null;
-  Store.saveLog(log); Store.saveActive(true); render(); toast(s.name + ' saved');
-  window.scrollTo(0, 0);
+  S.logs.unshift(log); S.active = null;
+  Store.saveLog(log); Store.saveActive(true);
+  go('pop', () => { S.ui.inSession = null; S.ui.openLift = null; render(); window.scrollTo(0, 0); }); toast(s.name + ' saved');
 }
 
 /* Weight */
@@ -413,7 +454,7 @@ function vProgress() {
         '<text x="30" y="138" fill="#a7a9ad" font-size="11">' + fmtD(G.blockStart, { month: 'short' }) + '</text><text x="318" y="138" text-anchor="end" fill="#a7a9ad" font-size="11">' + fmtD(G.blockEnd) + '</text></svg>' +
         '<p class="note" style="margin:0">' + proj + '</p><p class="sub" style="margin:0">' + basis + '</p></div>';
     }
-    return '<div class="card' + (open ? ' on' : '') + '" style="padding:0"><button data-act="progToggle" data-i="' + gi + '" style="width:100%;background:none;border:0;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:8px">' +
+    return '<div class="card vtn' + (open ? ' on' : '') + '" style="--n:g-' + gi + ';padding:0"><button data-act="progToggle" data-i="' + gi + '" style="width:100%;background:none;border:0;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:8px">' +
       '<span class="between" style="width:100%"><span style="font-size:16px;font-weight:600">' + esc(g.name) + '</span><span style="font-size:12px;font-weight:600;color:' + sc + '">' + status + '</span></span>' +
       '<span style="display:flex;align-items:baseline;gap:6px"><span class="num" style="font-size:30px">' + r1(now) + '</span><span class="sub">' + unit + ' · goal ' + esc(g.text || g.goal + ' ' + unit) + ' · from ' + g.start + '</span></span>' +
       '<span class="bar" style="display:block;width:100%;height:8px"><i style="width:' + Math.round(frac * 100) + '%"></i><b style="left:calc(' + Math.round(G.expected * 100) + '% - 1px)"></b></span></button>' + body + '</div>';
@@ -437,7 +478,7 @@ function vHistory() {
       const d = fromKey(l.date); const open = S.ui.histOpen === l.id; const np = prs[l.id].size; const sets = l.lifts.reduce((n, x) => n + x.sets.length, 0); const min = Math.max(1, Math.round((l.endedAt - l.startedAt) / 60000));
       const detail = open ? '<div style="padding:0 16px 14px">' + l.lifts.map((x) => '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:14px;color:var(--soft)">' + esc(x.name) + '</span><span style="display:flex;gap:6px;align-items:baseline">' + (prs[l.id].has(x.exId) ? '<span style="font-size:11px;font-weight:600;color:var(--acc)">best</span>' : '') + '<span class="num" style="font-size:20px;font-weight:600">' + x.sets.map((s) => s.w === 'BW' ? s.r + ' reps' : esc(r1(s.w)) + ' × ' + s.r).join(' · ') + '</span></span></div>').join('') +
         '<button class="ghost" data-act="delLog" data-id="' + esc(l.id) + '" style="width:100%;margin-top:8px;color:' + (S.ui.histDel === l.id ? 'var(--warn)' : 'var(--soft)') + '">' + (S.ui.histDel === l.id ? 'Tap again to delete this session' : 'Delete session') + '</button></div>' : '';
-      return '<div class="card' + (open ? ' on' : '') + '" style="padding:0"><button data-act="histToggle" data-id="' + esc(l.id) + '" style="width:100%;background:none;border:0;padding:14px 16px;text-align:left;display:flex;align-items:center;gap:14px">' +
+      return '<div class="card vtn' + (open ? ' on' : '') + '" style="--n:h-' + esc(l.id) + ';padding:0"><button data-act="histToggle" data-id="' + esc(l.id) + '" style="width:100%;background:none;border:0;padding:14px 16px;text-align:left;display:flex;align-items:center;gap:14px">' +
         '<span style="width:44px;flex:none;display:flex;flex-direction:column;align-items:center;line-height:1.1"><span style="font-size:12px;color:var(--mute)">' + fmtD(d, { weekday: 'short' }) + '</span><span class="num" style="font-size:26px">' + d.getDate() + '</span></span>' +
         '<span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;align-items:center;gap:8px"><span style="font-size:16px;font-weight:600">' + esc(l.name) + '</span>' + (np ? '<span style="font-size:11px;font-weight:600;color:#111214;background:var(--acc);border-radius:9px;padding:2px 8px">' + np + (np === 1 ? ' best' : ' bests') + '</span>' : '') + '</span><span class="sub">' + min + ' min · ' + sets + ' sets</span></span>' +
         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a7a9ad" stroke-width="2" aria-hidden="true" style="transform:' + (open ? 'rotate(90deg)' : 'none') + '"><path d="M9 6l6 6-6 6"/></svg></button>' + detail + '</div>';
@@ -467,9 +508,9 @@ function vPlan() {
         (bw ? '' : opts('Weight jump when every set hits the top', 'jump', JUMPS, (v) => v ? '+' + v : 'None')) +
         opts('Rest between sets', 'rest', RESTS, secs) +
         '<button class="ghost" data-act="removeEx">' + (S.ui.confirmRemove ? 'Tap again to remove' : 'Remove from ' + esc(s.name)) + '</button></div>' : '';
-      return '<div style="background:var(--bg);border-radius:12px;border:2px solid ' + (eo ? 'var(--acc)' : 'transparent') + '"><button data-act="planE" data-i="' + ei + '" style="width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:none;border:0;padding:10px 12px;text-align:left"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">' + esc(e.name) + '</span><span class="sub" style="font-size:12px">' + summary + '</span></span><span class="sub" style="font-size:12px">' + secs(e.rest) + ' rest</span></button>' + editor + '</div>';
+      return '<div class="vtn" style="--n:e-' + si + '-' + ei + ';background:var(--bg);border-radius:12px;border:2px solid ' + (eo ? 'var(--acc)' : 'transparent') + '"><button data-act="planE" data-i="' + ei + '" style="width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:none;border:0;padding:10px 12px;text-align:left"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">' + esc(e.name) + '</span><span class="sub" style="font-size:12px">' + summary + '</span></span><span class="sub" style="font-size:12px">' + secs(e.rest) + ' rest</span></button>' + editor + '</div>';
     }).join('') + '<button class="ghost" data-act="addEx" style="border-style:dashed">+ Add exercise</button>' : '';
-    return '<div class="card' + (open ? ' on' : '') + '" style="padding:0"><button data-act="planS" data-i="' + si + '" style="width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0 16px;height:60px;text-align:left"><span class="num" style="font-size:22px;color:var(--mute);width:18px">' + (si + 1) + '</span><span style="flex:1;font-size:16px;font-weight:600">' + esc(s.name) + '</span><span class="sub">' + s.ex.length + ' lifts · ' + s.ex.reduce((n, e) => n + e.sets, 0) + ' sets</span></button>' + (open ? '<div style="padding:0 12px 12px;display:flex;flex-direction:column;gap:6px">' + exs + '</div>' : '') + '</div>';
+    return '<div class="card vtn' + (open ? ' on' : '') + '" style="--n:s-' + si + ';padding:0"><button data-act="planS" data-i="' + si + '" style="width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0 16px;height:60px;text-align:left"><span class="num" style="font-size:22px;color:var(--mute);width:18px">' + (si + 1) + '</span><span style="flex:1;font-size:16px;font-weight:600">' + esc(s.name) + '</span><span class="sub">' + s.ex.length + ' lifts · ' + s.ex.reduce((n, e) => n + e.sets, 0) + ' sets</span></button>' + (open ? '<div style="padding:0 12px 12px;display:flex;flex-direction:column;gap:6px">' + exs + '</div>' : '') + '</div>';
   }).join('');
   return storeNote() + '<h1 class="h1">Plan</h1><div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="between"><span style="font-size:16px;font-weight:600">' + esc(P.block.name) + '</span><span class="sub">' + fmtD(fromKey(P.block.start)) + ' – ' + fmtD(fromKey(P.block.end)) + '</span></div>' +
     '<p class="note" style="margin:0">' + P.sessions.length + ' sessions in rotation. Weight goes up when every set reaches the top of its rep range.</p><button class="ghost" data-act="goals">' + (S.ui.showGoals ? 'Hide goals' : 'Edit goals') + '</button>' + goals + '</div><div class="list">' + sess + '</div>' + vBackup();
@@ -501,21 +542,21 @@ document.addEventListener('click', (ev) => {
       if (S.active && S.active.sid !== id) { S.ui.inSession = S.active.sid; toast('Finish or discard ' + sessionById(S.active.sid).name + ' first'); }
       else S.ui.inSession = id;
       { const s = sessionById(S.ui.inSession); const firstOpen = s.ex.find((e) => liftState(s.id, e).some((x) => !x.done)); S.ui.openLift = (firstOpen || s.ex[0]).id; }
-      render(); window.scrollTo(0, 0); break;
-    case 'home': S.ui.inSession = null; S.ui.endWarn = false; render(); break;
-    case 'toggleLift': S.ui.openLift = S.ui.openLift === id ? null : id; S.ui.endWarn = false; render(); break;
+      { const target = S.ui.inSession; S.ui.inSession = null; go('push', () => { S.ui.inSession = target; S.ui.justDone = null; render(); window.scrollTo(0, 0); }); } break;
+    case 'home': go('pop', () => { S.ui.inSession = null; S.ui.endWarn = false; render(); window.scrollTo(0, 0); }); break;
+    case 'toggleLift': go('morph', () => { S.ui.openLift = S.ui.openLift === id ? null : id; S.ui.endWarn = false; S.ui.justDone = null; render(); }); break;
     case 'ring': ringPress(el); break;
     case 'skip': if (S.active) { S.active.phase = 'idle'; S.active.rang = true; Store.saveActive(true); tick(); } break;
     case 'finish': finish(); break;
     case 'discard': if (!S.ui.confirmDiscard) { S.ui.confirmDiscard = true; render(); } else { S.active = null; S.ui.confirmDiscard = false; S.ui.inSession = null; Store.saveActive(true); render(); toast('Workout discarded'); } break;
     case 'weightEdit': S.ui.weightEdit = true; render(); const w = $('win'); if (w) w.focus(); break;
-    case 'progToggle': { const i = +el.dataset.i; S.ui.progOpen = S.ui.progOpen === i ? null : i; render(); break; }
+    case 'progToggle': { const i = +el.dataset.i; go('morph', () => { S.ui.progOpen = S.ui.progOpen === i ? null : i; render(); }); break; }
     case 'histFilter': S.ui.histFilter = id; S.ui.histOpen = null; render(); break;
-    case 'histToggle': S.ui.histOpen = S.ui.histOpen === id ? null : id; render(); break;
+    case 'histToggle': go('morph', () => { S.ui.histOpen = S.ui.histOpen === id ? null : id; render(); }); break;
     case 'delLog': if (S.ui.histDel !== id) { S.ui.histDel = id; render(); } else { S.logs = S.logs.filter((l) => l.id !== id); S.ui.histDel = null; S.ui.histOpen = null; Store.deleteLog(id); render(); toast('Session deleted'); } break;
     case 'goals': S.ui.showGoals = !S.ui.showGoals; render(); break;
-    case 'planS': { const i = +el.dataset.i; S.ui.planS = S.ui.planS === i ? null : i; S.ui.planE = null; render(); break; }
-    case 'planE': { const i = +el.dataset.i; S.ui.planE = S.ui.planE === i ? null : i; render(); break; }
+    case 'planS': { const i = +el.dataset.i; go('morph', () => { S.ui.planS = S.ui.planS === i ? null : i; S.ui.planE = null; render(); }); break; }
+    case 'planE': { const i = +el.dataset.i; go('morph', () => { S.ui.planE = S.ui.planE === i ? null : i; render(); }); break; }
     case 'step': { const e = curEx(); const k = el.dataset.k, d = +el.dataset.d; if (!e) break;
       if (k === 'sets') e.sets = Math.min(6, Math.max(1, e.sets + d));
       if (k === 'lo') e.lo = Math.min(e.hi, Math.max(1, e.lo + d));
@@ -555,7 +596,7 @@ async function keepAwake() {
   } catch { wake = null; }
 }
 function route() { const h = location.hash.slice(1); S.view = TABS.some((t) => t[0] === h) ? h : 'train'; render(); window.scrollTo(0, 0); }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => go('fade', route));
 setInterval(() => { if (S.active && S.active.phase !== 'idle') tick(); }, 250);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); keepAwake(); });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
